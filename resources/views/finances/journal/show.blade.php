@@ -95,7 +95,8 @@
     @php
         $peutModifierEcriture = auth()->user()->peutModifier();
         $peutSupprimerEcriture = auth()->user()->peutSupprimer();
-        $colspanTotal = 8 + ($peutModifierEcriture ? 1 : 0) + ($peutSupprimerEcriture ? 1 : 0);
+        $rubriquesBilletage = config('billetage.rubriques');
+        $colspanTotal = 9 + ($peutModifierEcriture ? 1 : 0) + ($peutSupprimerEcriture ? 1 : 0);
     @endphp
     <div class="card shadow-sm mb-4">
         <div class="card-header d-flex justify-content-between align-items-center">
@@ -115,6 +116,7 @@
                             <th style="width:120px;">Compte</th>
                             <th style="width:120px;" class="text-end">Montant</th>
                             <th style="width:60px;" class="text-center">Versement</th>
+                            <th style="width:70px;" class="text-center">Billetage</th>
                             @if($peutModifierEcriture)
                             <th style="width:60px;" class="text-center">Modif.</th>
                             @endif
@@ -182,6 +184,21 @@
                                     @endif
                                 </td>
 
+                                <td class="text-center">
+                                    @if(in_array((string) $d->rub_rubrique_id, $rubriquesBilletage, true))
+                                        <button type="button"
+                                                class="btn btn-outline-warning btn-sm py-0 px-1 btn-billetage"
+                                                data-numero="{{ $d->j_detail_numero }}"
+                                                data-montant="{{ $d->j_detail_montant }}"
+                                                data-libelle="{{ $d->j_detail_libelle }}"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modalBilletage"
+                                                title="Billetage">
+                                            <i class="bi bi-coin"></i>
+                                        </button>
+                                    @endif
+                                </td>
+
                                 @if($peutModifierEcriture)
                                 <td class="text-center">
                                     <button type="button"
@@ -225,7 +242,7 @@
                     @if($details->count())
                     <tfoot class="table-light fw-bold">
                         <tr>
-                            <td colspan="{{ $peutSupprimerEcriture ? 6 : 5 }}"></td>
+                            <td colspan="6"></td>
                             <td class="text-end">
                                 <div class="text-success font-monospace">
                                     ↓ {{ number_format($totalRecettes, 0, ',', ' ') }} Ar
@@ -234,6 +251,7 @@
                                     ↑ {{ number_format($totalDepenses, 0, ',', ' ') }} Ar
                                 </div>
                             </td>
+                            <td colspan="2"></td>
                             @if($peutModifierEcriture)<td></td>@endif
                             @if($peutSupprimerEcriture)<td></td>@endif
                         </tr>
@@ -458,6 +476,51 @@
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+</div>
+{{-- Modal Billetage --}}
+<div class="modal fade" id="modalBilletage" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-coin me-2"></i>Billetage</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="small text-muted mb-2" id="billetageLibelle"></div>
+                <table class="table table-sm table-bordered align-middle mb-2">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Coupure</th>
+                            <th style="width:140px;" class="text-center">Nombre</th>
+                            <th class="text-end">Montant</th>
+                        </tr>
+                    </thead>
+                    <tbody id="billetageTableBody">
+                        {{-- Rempli dynamiquement en JS --}}
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-bold">
+                            <td colspan="2">Total billetage</td>
+                            <td class="text-end" id="billetageTotal">0 Ar</td>
+                        </tr>
+                        <tr>
+                            <td colspan="2" class="small">Montant de l'écriture</td>
+                            <td class="text-end small" id="billetageMontantEcriture">0 Ar</td>
+                        </tr>
+                    </tfoot>
+                </table>
+                <div id="billetageEcart" class="small"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Fermer</button>
+                @if($peutModifierEcriture)
+                <button type="button" class="btn btn-success btn-sm" id="btnSaveBilletage">
+                    <i class="bi bi-check-lg me-1"></i>Enregistrer
+                </button>
+                @endif
             </div>
         </div>
     </div>
@@ -688,6 +751,129 @@ document.addEventListener('DOMContentLoaded', function () {
         tbody.innerHTML = '';
         totalEl.textContent = '0 Ar';
         formAdd.reset();
+    });
+});
+</script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modalEl = document.getElementById('modalBilletage');
+    if (!modalEl) return;
+
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+    const urlTemplate = @json(route('finances.billetages.index', ['j_detail_numero' => '__NUM__']));
+    const peutModifier = @json($peutModifierEcriture);
+
+    const tbody = document.getElementById('billetageTableBody');
+    const totalEl = document.getElementById('billetageTotal');
+    const montantEcritureEl = document.getElementById('billetageMontantEcriture');
+    const ecartEl = document.getElementById('billetageEcart');
+    const libelleEl = document.getElementById('billetageLibelle');
+    const btnSave = document.getElementById('btnSaveBilletage');
+
+    let currentNumero = null;
+    let montantEcriture = 0;
+
+    const fmt = v => new Intl.NumberFormat('fr-FR').format(v) + ' Ar';
+    const urlFor = n => urlTemplate.replace('__NUM__', n);
+
+    // Ouverture du modal : récupère l'écriture et charge le billetage
+    document.querySelectorAll('.btn-billetage').forEach(btn => {
+        btn.addEventListener('click', function () {
+            currentNumero = this.dataset.numero;
+            montantEcriture = parseFloat(this.dataset.montant) || 0;
+            libelleEl.textContent = this.dataset.libelle || '';
+            montantEcritureEl.textContent = fmt(montantEcriture);
+            charger();
+        });
+    });
+
+    function charger() {
+        tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted">Chargement…</td></tr>';
+        totalEl.textContent = fmt(0);
+        ecartEl.innerHTML = '';
+
+        fetch(urlFor(currentNumero), { headers: { 'Accept': 'application/json' } })
+            .then(res => res.json())
+            .then(lignes => {
+                tbody.innerHTML = '';
+                lignes.forEach(l => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td class="fw-semibold">${l.libelle}</td>
+                        <td>
+                            <input type="number" min="0" step="1" value="${l.nombre}"
+                                   class="form-control form-control-sm text-end billetage-nb"
+                                   data-coupure="${l.coupure}" ${peutModifier ? '' : 'disabled'}>
+                        </td>
+                        <td class="text-end font-monospace billetage-montant">0 Ar</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                tbody.querySelectorAll('.billetage-nb').forEach(input => {
+                    input.addEventListener('input', recalculer);
+                    input.addEventListener('focus', () => input.select());
+                });
+                recalculer();
+            });
+    }
+
+    function recalculer() {
+        let total = 0;
+        tbody.querySelectorAll('tr').forEach(tr => {
+            const input = tr.querySelector('.billetage-nb');
+            if (!input) return;
+            const coupure = parseInt(input.dataset.coupure, 10);
+            const nombre = Math.max(0, parseInt(input.value, 10) || 0);
+            const montant = coupure * nombre;
+            total += montant;
+            tr.querySelector('.billetage-montant').textContent = fmt(montant);
+        });
+
+        totalEl.textContent = fmt(total);
+
+        const ecart = montantEcriture - total;
+        if (total === 0) {
+            ecartEl.innerHTML = '';
+        } else if (Math.abs(ecart) < 0.01) {
+            ecartEl.innerHTML = '<span class="badge bg-success-subtle text-success border border-success-subtle">Conforme au montant de l\'écriture</span>';
+        } else {
+            ecartEl.innerHTML = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Écart avec l\'écriture : ' + fmt(ecart) + '</span>';
+        }
+    }
+
+    // Enregistrement
+    if (btnSave) {
+        btnSave.addEventListener('click', function () {
+            const lignes = Array.from(tbody.querySelectorAll('.billetage-nb')).map(input => ({
+                coupure: parseInt(input.dataset.coupure, 10),
+                nombre: Math.max(0, parseInt(input.value, 10) || 0),
+            }));
+
+            fetch(urlFor(currentNumero), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({ lignes })
+            })
+            .then(async res => {
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.message || "Erreur lors de l'enregistrement du billetage.");
+                return data;
+            })
+            .then(() => bootstrap.Modal.getOrCreateInstance(modalEl).hide())
+            .catch(err => alert(err.message));
+        });
+    }
+
+    // Reset du modal à la fermeture
+    modalEl.addEventListener('hidden.bs.modal', function () {
+        tbody.innerHTML = '';
+        totalEl.textContent = fmt(0);
+        ecartEl.innerHTML = '';
     });
 });
 </script>

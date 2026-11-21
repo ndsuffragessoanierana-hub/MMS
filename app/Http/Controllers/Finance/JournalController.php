@@ -194,6 +194,11 @@ class JournalController extends Controller
 
             $detail->update($request->validated());
 
+            // Si la rubrique n'est plus concernée par le billetage, on supprime l'ancien billetage
+            if (!in_array((string) $detail->rub_rubrique_id, config('billetage.rubriques'), true)) {
+                DB::table('t_billetage')->where('j_detail_numero', $detail->j_detail_numero)->delete();
+            }
+
             // Applique l'effet de la nouvelle écriture
             $service->enregistrerEcriture(
                 $detail->jrl_journal_id,
@@ -218,6 +223,8 @@ class JournalController extends Controller
                 $detail->rub_rubrique_id,
                 $detail->j_detail_montant
             );
+
+            DB::table('t_billetage')->where('j_detail_numero', $detail->j_detail_numero)->delete();
 
             $detail->delete();
         });

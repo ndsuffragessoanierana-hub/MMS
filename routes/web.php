@@ -17,6 +17,7 @@ use App\Http\Controllers\Finance\BudgetController;
 use App\Http\Controllers\Finance\ExerciceController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Finance\VersementController;
+use App\Http\Controllers\Finance\BilletageController;
 use App\Http\Controllers\EmplacementController;
 
 
@@ -113,6 +114,11 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{j_detail_numero}', [VersementController::class, 'store'])->name('store');
         Route::put('/{j_detail_numero}/{id}', [VersementController::class, 'update'])->name('update');
         Route::delete('/{j_detail_numero}/{id}', [VersementController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::prefix('finances/billetages')->name('finances.billetages.')->group(function () {
+        Route::get('/{j_detail_numero}', [BilletageController::class, 'index'])->name('index');
+        Route::post('/{j_detail_numero}', [BilletageController::class, 'store'])->name('store');
     });
 });
 
