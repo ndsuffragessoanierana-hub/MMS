@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Http\Controllers\Concerns\ChecksWriteAccess;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -9,6 +10,8 @@ use Illuminate\Validation\Rule;
 
 class BilletageController extends Controller
 {
+    use ChecksWriteAccess;
+
     // Liste des coupures avec le nombre saisi pour une écriture donnée
     public function index($j_detail_numero)
     {
@@ -31,7 +34,8 @@ class BilletageController extends Controller
     // Enregistre le billetage complet d'une écriture (remplace l'existant)
     public function store(Request $request, $j_detail_numero)
     {
-        abort_unless(auth()->user()->peutModifier(), 403, 'Action non autorisée.');
+        // Droit « Modifier » sur le menu Journal (nouveau système de rôles)
+        $this->authorizeWrite('journal');
 
         $detail = DB::table('t_detail_journal')
             ->where('j_detail_numero', $j_detail_numero)

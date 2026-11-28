@@ -13,7 +13,17 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+
+        // Alias utilisés dans routes/web.php : menu:code et admin
+        $middleware->alias([
+            'menu'  => \App\Http\Middleware\CheckMenuAccess::class,
+            'admin' => \App\Http\Middleware\AdminOnly::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Les appels AJAX des versements et billetages reçoivent les erreurs en JSON
+        $exceptions->shouldRenderJsonWhen(function (Request $request, \Throwable $e) {
+            return $request->expectsJson()
+                || $request->is('finances/versements/*', 'finances/billetages/*');
+        });
     })->create();

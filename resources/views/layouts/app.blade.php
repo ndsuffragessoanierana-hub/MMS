@@ -89,6 +89,17 @@
 </head>
 <body>
 
+@php
+    // Droits d'accès : $can('code') => true si le menu est accessible à l'utilisateur
+    $authUser = auth()->user();
+    $can = fn (string $code) => $authUser && $authUser->canView($code);
+
+    $showFideles    = $can('fideles') || $can('fikambananas');
+    $showFinances   = $can('journal') || $can('rubriques') || $can('recap') || $can('budget');
+    $showInventaire = $can('inventaire');
+    $showPastoral   = $can('agenda');
+@endphp
+
 <nav id="sidebar">
     <div class="brand">
         <div class="d-flex align-items-center gap-2 mb-1">
@@ -105,6 +116,7 @@
 
     <ul class="nav flex-column pt-2">
 
+        {{-- Accueil : accessible à tout utilisateur connecté --}}
         <li class="nav-item">
             <a class="nav-link {{ request()->routeIs('dashboard') ? 'active':'' }}"
                href="{{ route('dashboard') }}">
@@ -112,126 +124,178 @@
             </a>
         </li>
 
-        <li class="nav-section mt-2">Fidèles</li>
+        {{-- ══════════════ FIDÈLES ══════════════ --}}
+        @if($showFideles)
+            <li class="nav-section mt-2">Fidèles</li>
 
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('fideles.*') ? 'active':'' }}"
-               href="{{ route('fideles.index') }}">
-                <i class="bi bi-people-fill"></i> Liber Status Animarum
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('faritraS.*') ? 'active':'' }}"
-               href="{{ route('faritraS.index') }}">
-                <i class="bi bi-map-fill"></i> Faritra (Secteurs)
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('apvs.*') ? 'active':'' }}"
-               href="{{ route('apvs.index') }}">
-                <i class="bi bi-diagram-3-fill"></i> APV
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('fikambananas.*') ? 'active':'' }}"
-               href="{{ route('fikambananas.index') }}">
-                <i class="bi bi-person-lines-fill"></i> Fikambanana / Vaomiera
-            </a>
-        </li>
+            @if($can('fideles'))
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('fideles.*') ? 'active':'' }}"
+                   href="{{ route('fideles.index') }}">
+                    <i class="bi bi-people-fill"></i> Liber Status Animarum
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('faritraS.*') ? 'active':'' }}"
+                   href="{{ route('faritraS.index') }}">
+                    <i class="bi bi-map-fill"></i> Faritra (Secteurs)
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('apvs.*') ? 'active':'' }}"
+                   href="{{ route('apvs.index') }}">
+                    <i class="bi bi-diagram-3-fill"></i> APV
+                </a>
+            </li>
+            @endif
 
-        <li class="nav-section mt-2">Finances</li>
+            @if($can('fikambananas'))
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('fikambananas.*') ? 'active':'' }}"
+                   href="{{ route('fikambananas.index') }}">
+                    <i class="bi bi-person-lines-fill"></i> Fikambanana / Vaomiera
+                </a>
+            </li>
+            @endif
+        @endif
 
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('finances.journals.*') ? 'active':'' }}"
-               href="{{ route('finances.journals.index') }}">
-                <i class="bi bi-journal-text"></i> Livre Journal
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('finances.rubriques.*') ? 'active':'' }}"
-               href="{{ route('finances.rubriques.index') }}">
-                <i class="bi bi-tags-fill"></i> Rubriques
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('finances.chapitres.*') ? 'active':'' }}"
-               href="{{ route('finances.chapitres.index') }}">
-                <i class="bi bi-collection-fill"></i> Chapitres
-            </a>
-        </li>
+        {{-- ══════════════ FINANCES ══════════════ --}}
+        @if($showFinances)
+            <li class="nav-section mt-2">Finances</li>
 
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('finances.recap.*') ? 'active':'' }}"
-               data-bs-toggle="collapse" href="#menuRecap">
-                <i class="bi bi-bar-chart-fill"></i> Récapitulatifs
-                <i class="bi bi-chevron-down ms-auto small"></i>
-            </a>
-            <div class="collapse {{ request()->routeIs('finances.recap.*') ? 'show':'' }}" id="menuRecap">
-                <ul class="nav flex-column ps-4">
-                    <li><a class="nav-link py-1 small" href="{{ route('finances.recap.rubrique') }}">
-                        <i class="bi bi-list-ul"></i> Par rubrique</a></li>
-                    <li><a class="nav-link py-1 small" href="{{ route('finances.recap.chapitre') }}">
-                        <i class="bi bi-pie-chart-fill"></i> Par chapitre</a></li>
-                    <li><a class="nav-link py-1 small" href="{{ route('finances.recap.evolution') }}">
-                        <i class="bi bi-graph-up-arrow"></i> Évolution solde</a></li>
-                    <li><a class="nav-link py-1 small" href="{{ route('finances.recap.compte') }}">
-                        <i class="bi bi-bank"></i> Journal par compte</a></li>
-                </ul>
-            </div>
-        </li>
+            @if($can('journal'))
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('finances.journals.*') ? 'active':'' }}"
+                   href="{{ route('finances.journals.index') }}">
+                    <i class="bi bi-journal-text"></i> Livre Journal
+                </a>
+            </li>
+            @endif
 
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('finances.budget.*') ? 'active':'' }}"
-               data-bs-toggle="collapse" href="#menuBudget">
-                <i class="bi bi-clipboard2-data-fill"></i> Budget prévisionnel
-                <i class="bi bi-chevron-down ms-auto small"></i>
-            </a>
-            <div class="collapse {{ request()->routeIs('finances.budget.*') ? 'show':'' }}" id="menuBudget">
-                <ul class="nav flex-column ps-4">
-                    <li><a class="nav-link py-1 small" href="{{ route('finances.budget.annuel') }}">
-                        <i class="bi bi-calendar-check"></i> Annuel</a></li>
-                    <li><a class="nav-link py-1 small" href="{{ route('finances.budget.mensuel') }}">
-                        <i class="bi bi-calendar3"></i> Mensuel</a></li>
-                </ul>
-            </div>
-        </li>
+            @if($can('rubriques'))
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('finances.rubriques.*') ? 'active':'' }}"
+                   href="{{ route('finances.rubriques.index') }}">
+                    <i class="bi bi-tags-fill"></i> Rubriques
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('finances.chapitres.*') ? 'active':'' }}"
+                   href="{{ route('finances.chapitres.index') }}">
+                    <i class="bi bi-collection-fill"></i> Chapitres
+                </a>
+            </li>
+            @endif
 
-        <li class="nav-section mt-2">Inventaire</li>
+            @if($can('recap'))
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('finances.recap.*') ? 'active':'' }}"
+                   data-bs-toggle="collapse" href="#menuRecap">
+                    <i class="bi bi-bar-chart-fill"></i> Récapitulatifs
+                    <i class="bi bi-chevron-down ms-auto small"></i>
+                </a>
+                <div class="collapse {{ request()->routeIs('finances.recap.*') ? 'show':'' }}" id="menuRecap">
+                    <ul class="nav flex-column ps-4">
+                        <li><a class="nav-link py-1 small" href="{{ route('finances.recap.rubrique') }}">
+                            <i class="bi bi-list-ul"></i> Par rubrique</a></li>
+                        <li><a class="nav-link py-1 small" href="{{ route('finances.recap.chapitre') }}">
+                            <i class="bi bi-pie-chart-fill"></i> Par chapitre</a></li>
+                        <li><a class="nav-link py-1 small" href="{{ route('finances.recap.evolution') }}">
+                            <i class="bi bi-graph-up-arrow"></i> Évolution solde</a></li>
+                        <li><a class="nav-link py-1 small" href="{{ route('finances.recap.compte') }}">
+                            <i class="bi bi-bank"></i> Journal par compte</a></li>
+                    </ul>
+                </div>
+            </li>
+            @endif
 
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('inventaire.*') ? 'active':'' }}"
-               href="{{ route('inventaire.index') }}">
-                <i class="bi bi-box-seam-fill"></i> Équipements
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('type-fitaovanas.*') ? 'active':'' }}"
-               href="{{ route('type-fitaovanas.index') }}">
-                <i class="bi bi-bookmarks-fill"></i> Types d'équipements
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" href="{{ route('emplacements.index') }}">
-                <i class="bi bi-geo-alt"></i> Emplacements
-            </a>
-        </li>
+            @if($can('budget'))
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('finances.budget.*') ? 'active':'' }}"
+                   data-bs-toggle="collapse" href="#menuBudget">
+                    <i class="bi bi-clipboard2-data-fill"></i> Budget prévisionnel
+                    <i class="bi bi-chevron-down ms-auto small"></i>
+                </a>
+                <div class="collapse {{ request()->routeIs('finances.budget.*') ? 'show':'' }}" id="menuBudget">
+                    <ul class="nav flex-column ps-4">
+                        <li><a class="nav-link py-1 small" href="{{ route('finances.budget.annuel') }}">
+                            <i class="bi bi-calendar-check"></i> Annuel</a></li>
+                        <li><a class="nav-link py-1 small" href="{{ route('finances.budget.mensuel') }}">
+                            <i class="bi bi-calendar3"></i> Mensuel</a></li>
+                    </ul>
+                </div>
+            </li>
+            @endif
+        @endif
 
-        <li class="nav-section mt-2">Pastoral</li>
+        {{-- ══════════════ INVENTAIRE ══════════════ --}}
+        @if($showInventaire)
+            <li class="nav-section mt-2">Inventaire</li>
 
-        <li class="nav-item">
-            <a class="nav-link {{ request()->routeIs('agenda.*') ? 'active':'' }}"
-               href="{{ route('agenda.index') }}">
-                <i class="bi bi-calendar-event-fill"></i> Agenda
-            </a>
-        </li>
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('inventaire.*') ? 'active':'' }}"
+                   href="{{ route('inventaire.index') }}">
+                    <i class="bi bi-box-seam-fill"></i> Équipements
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('type-fitaovanas.*') ? 'active':'' }}"
+                   href="{{ route('type-fitaovanas.index') }}">
+                    <i class="bi bi-bookmarks-fill"></i> Types d'équipements
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('emplacements.*') ? 'active':'' }}"
+                   href="{{ route('emplacements.index') }}">
+                    <i class="bi bi-geo-alt"></i> Emplacements
+                </a>
+            </li>
+        @endif
 
+        {{-- ══════════════ PASTORAL ══════════════ --}}
+        @if($showPastoral)
+            <li class="nav-section mt-2">Pastoral</li>
+
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('agenda.*') ? 'active':'' }}"
+                   href="{{ route('agenda.index') }}">
+                    <i class="bi bi-calendar-event-fill"></i> Agenda
+                </a>
+            </li>
+        @endif
+
+        {{-- ══════════════ ADMINISTRATION (admin uniquement) ══════════════ --}}
+        @if($authUser && $authUser->isAdmin())
+            <li class="nav-section mt-3">Administration</li>
+
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('admin.users.*') ? 'active':'' }}"
+                   href="{{ route('admin.users.index') }}">
+                    <i class="bi bi-person-gear"></i> Utilisateurs
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('admin.roles.*') ? 'active':'' }}"
+                   href="{{ route('admin.roles.index') }}">
+                    <i class="bi bi-shield-lock-fill"></i> Rôles &amp; accès
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('admin.menus.*') ? 'active':'' }}"
+                   href="{{ route('admin.menus.index') }}">
+                    <i class="bi bi-list-check"></i> Menus / pages
+                </a>
+            </li>
+        @endif
+
+        {{-- ══════════════ COMPTE ══════════════ --}}
         @auth
             <li class="nav-section mt-3">Compte</li>
             <li class="nav-item">
                 <a class="nav-link" href="{{ route('profile.edit') }}">
                     {{ auth()->user()->name }}
                     <span class="badge bg-secondary ms-auto" style="font-size:.65rem;">
-                        {{ auth()->user()->role }}
+                        {{ auth()->user()->roles->pluck('nom')->join(', ') ?: (auth()->user()->role ?? '—') }}
                     </span>
                 </a>
             </li>
@@ -298,6 +362,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{{ asset('js/ajax-guard.js') }}"></script>
+
 
 @stack('scripts')
 </body>
