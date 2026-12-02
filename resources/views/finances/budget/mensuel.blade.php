@@ -6,6 +6,34 @@
 @section('content')
 <div class="container-fluid py-4">
 
+    {{-- Notifications (flash) --}}
+    @if (session('success'))
+        <div id="flash-success"
+             class="alert alert-success alert-dismissible fade show shadow position-fixed top-0 end-0 m-3"
+             style="z-index:1080; min-width:300px;" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i>{{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+
+    @if (session('error'))
+        <div class="alert alert-danger alert-dismissible fade show shadow position-fixed top-0 end-0 m-3"
+             style="z-index:1080; min-width:300px;" role="alert">
+            <i class="bi bi-x-circle-fill me-2"></i>{{ session('error') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+
+    @if ($errors->any())
+        <div class="alert alert-danger">
+            <ul class="mb-0">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h1 class="h3 mb-0"><i class="bi bi-calendar3 text-info me-2"></i>Budget prévisionnel mensuel</h1>
@@ -32,7 +60,8 @@
             <form method="GET" class="d-flex gap-2 align-items-end">
                 <div>
                     <label class="form-label small fw-semibold">Exercice</label>
-                    <select name="exercice_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    {{-- name="id_exercice" : c'est la clé lue par le contrôleur --}}
+                    <select name="id_exercice" class="form-select form-select-sm" onchange="this.form.submit()">
                         @foreach($exercices as $ex)
                             <option value="{{ $ex->id_exercice }}"
                                 {{ $ex->id_exercice == $exercice?->id_exercice ? 'selected' : '' }}>
@@ -52,7 +81,7 @@
         </div>
     @else
 
-    <form action="{{ route('finances.budget.mensuel.store') }}" method="POST">
+    <form id="form-budget-mensuel" action="{{ route('finances.budget.mensuel.store') }}" method="POST">
         @csrf
         <input type="hidden" name="id_exercice" value="{{ $exercice->id_exercice }}">
 
@@ -109,7 +138,8 @@
                                                        style="min-width:75px;">
                                             </td>
                                         @endforeach
-                                        <td class="text-end fw-bold font-monospace bg-light total-rubrique-{{ Str::slug($r->rubrique_id) }}">
+                                        <td class="text-end fw-bold font-monospace bg-light"
+                                            data-total-rubrique="{{ $r->rubrique_id }}">
                                             {{ number_format($totalRubrique, 0, ',', ' ') }}
                                         </td>
                                     </tr>
@@ -123,7 +153,7 @@
 
         @if(auth()->user()->peutModifier())
         <div class="d-flex justify-content-end mt-2">
-            <button type="submit" class="btn btn-info text-white">
+            <button type="submit" id="btn-save-budget" class="btn btn-info text-white">
                 <i class="bi bi-check-lg me-1"></i>Enregistrer le budget mensuel
             </button>
         </div>
@@ -138,16 +168,34 @@
 <script>
 // Calcul automatique du total par rubrique à la saisie
 document.querySelectorAll('.montant-input').forEach(input => {
-    input.addEventListener('input', function() {
+    input.addEventListener('input', function () {
         const rubrique = this.dataset.rubrique;
-        const slug     = rubrique.toLowerCase().replace(/[^a-z0-9]/g, '-');
-        const inputs   = document.querySelectorAll(`input[data-rubrique="${rubrique}"]`);
-        let total      = 0;
-        inputs.forEach(i => total += parseFloat(i.value) || 0);
-        const cell = document.querySelector(`.total-rubrique-${slug}`);
+        let total = 0;
+        document.querySelectorAll('.montant-input').forEach(i => {
+            if (i.dataset.rubrique === rubrique) total += parseFloat(i.value) || 0;
+        });
+        const cell = document.querySelector(`[data-total-rubrique="${CSS.escape(rubrique)}"]`);
         if (cell) cell.textContent = new Intl.NumberFormat('fr').format(total);
     });
 });
+
+// Retour visuel pendant l'enregistrement + anti double-clic
+const formBudget = document.getElementById('form-budget-mensuel');
+if (formBudget) {
+    formBudget.addEventListener('submit', function () {
+        const btn = document.getElementById('btn-save-budget');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Enregistrement...';
+        }
+    });
+}
+
+// Masque automatiquement la notification de succès
+const flash = document.getElementById('flash-success');
+if (flash) {
+    setTimeout(() => bootstrap.Alert.getOrCreateInstance(flash).close(), 5000);
+}
 </script>
 @endpush
 @endsection

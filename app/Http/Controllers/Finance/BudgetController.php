@@ -45,7 +45,7 @@ class BudgetController extends Controller
                 DB::table('ligne_budget')->updateOrInsert(
                     [
                         'id_exercice'     => $request->id_exercice,
-                        'rub_rubrique_id' => $ligne['rub'],
+                        'rub_rubrique_id' => (string) $ligne['rub'],
                     ],
                     [
                         'lg_bdg_montant' => $montant,
@@ -88,7 +88,6 @@ class BudgetController extends Controller
             'exercice', 'rubriques', 'totalRecettes', 'totalDepenses'
         ))->setPaper('a4', 'portrait');
 
-        
         $filename = 'budget_annuel_' . $exerciceId . '.pdf';
 
         return $pdf->download($filename);
@@ -124,6 +123,10 @@ class BudgetController extends Controller
         if ($request->has('lignes')) {
             foreach ($request->lignes as $rubId => $moisMontants) {
                 if (!is_array($moisMontants)) continue;
+
+                // PHP convertit les clés de tableau numériques ("44") en int :
+                // on force la chaîne car rub_rubrique_id est un varchar.
+                $rubId = (string) $rubId;
 
                 foreach ($moisMontants as $mois => $montant) {
                     if (!is_numeric($mois)) continue;
@@ -167,7 +170,6 @@ class BudgetController extends Controller
             'exercice', 'rubriques', 'moisListe'
         ))->setPaper('a4', 'landscape');
 
-        
         $filename = 'budget_mensuel_' . $exerciceId . '.pdf';
 
         return $pdf->download($filename);
