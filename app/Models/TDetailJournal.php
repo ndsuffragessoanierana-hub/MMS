@@ -23,20 +23,45 @@ class TDetailJournal extends Model
     protected $fillable   = [
         'j_detail_date', 'j_detail_libelle', 'j_detail_mode_paie',
         'j_detail_montant', 'jrl_journal_id', 'rub_rubrique_id', 'cpt_no_compte',
+        'date_saisie', 'user_id',
     ];
     protected $casts = [
         'j_detail_date'    => 'date',
         'j_detail_montant' => 'decimal:2',
+        'date_saisie'      => 'date',
     ];
     public $timestamps = false;
-    
+
     const MODES_PAIE = [
-            'ESP' => 'ESPECE',
-            'BFV' => 'BRED',
-            'BNI' => 'BNI',
-            'VIR' => 'VIREMENT',
-            'MOB' => 'MOBILE',
-        ];
+        'ESP' => 'ESPECE',
+        'BFV' => 'BRED',
+        'BNI' => 'BNI',
+        'VIR' => 'VIREMENT',
+        'MOB' => 'MOBILE',
+    ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $model) {
+            // Date de saisie : aujourd'hui par défaut
+            if (empty($model->date_saisie)) {
+                $model->date_saisie = now()->toDateString();
+            }
+
+            // Utilisateur connecté
+            if (empty($model->user_id) && auth()->check()) {
+                $model->user_id = auth()->id();
+            }
+
+            // Journal du mois de l'écriture : trouvé ou créé automatiquement
+            if (empty($model->jrl_journal_id) && !empty($model->j_detail_date)) {
+                $model->jrl_journal_id = TJournal::pourDate(
+                    $model->j_detail_date,
+                    auth()->id()
+                )->journal_id;
+            }
+        });
+    }
 
     public function scopeParMois(Builder $q, int $mois, int $annee): Builder {
         return $q->whereHas('journal', fn($j) => $j->where('journal_mois', $mois)->where('journal_annee', $annee));

@@ -62,11 +62,23 @@ class JournalController extends Controller
     }
 
     // ------------------------------------------------------------------
-    // STORE — Créer le journal mensuel
+    // STORE — Créer le journal mensuel (ouverture manuelle, facultative :
+    // le journal est aussi créé automatiquement à la saisie d'une écriture)
     // ------------------------------------------------------------------
     public function store(StoreJournalRequest $request)
     {
         $this->authorize_role('ajout');
+
+        // Le mois existe déjà (par exemple créé automatiquement) : on l'ouvre
+        $existant = TJournal::where('journal_annee', $request->journal_annee)
+            ->where('journal_mois', $request->journal_mois)
+            ->first();
+
+        if ($existant) {
+            return redirect()
+                ->route('finances.journals.show', $existant->journal_id)
+                ->with('success', "Le journal {$existant->periode} existe déjà.");
+        }
 
         $journal = TJournal::create([
             'journal_mois'          => $request->journal_mois,
@@ -149,39 +161,53 @@ class JournalController extends Controller
     // Écritures (sous-ressource)
     // ------------------------------------------------------------------
 
-    // Ajouter une écriture
+    // Ajouter une écriture : le journal est déterminé par la DATE de l'écriture
+    // (créé automatiquement si le mois n'existe pas encore)
     public function storeEcriture(StoreDetailJournalRequest $request, TJournal $journal)
     {
         $this->authorize_role('ajout');
 
-        DB::transaction(function () use ($request, $journal) {
+        $cible = DB::transaction(function () use ($request) {
+            $cible = TJournal::pourDate($request->j_detail_date, auth()->id());
+
             $detail = TDetailJournal::create([
                 'j_detail_date'      => $request->j_detail_date,
                 'j_detail_libelle'   => $request->j_detail_libelle,
                 'j_detail_mode_paie' => $request->j_detail_mode_paie,
                 'j_detail_montant'   => $request->j_detail_montant,
-                'jrl_journal_id'     => $journal->journal_id,
+                'jrl_journal_id'     => $cible->journal_id,
                 'rub_rubrique_id'    => $request->rub_rubrique_id,
                 'cpt_no_compte'      => $request->cpt_no_compte ?: null,
             ]);
 
             app(JournalSoldeService::class)->enregistrerEcriture(
-                $journal->journal_id,
+                $cible->journal_id,
                 $detail->j_detail_mode_paie,
                 $detail->rub_rubrique_id,
                 $detail->j_detail_montant
             );
+
+            return $cible;
         });
+
+        // La date appartient à un autre mois que la page affichée : on y va
+        if ((int) $cible->journal_id !== (int) $journal->journal_id) {
+            return redirect()
+                ->route('finances.journals.show', $cible->journal_id)
+                ->with('success', "Écriture ajoutée au journal {$cible->periode}.");
+        }
 
         return back()->with('success', 'Écriture ajoutée.');
     }
 
-    // Modifier une écriture
+    // Modifier une écriture (si la date change de mois, l'écriture change de journal)
     public function updateEcriture(StoreDetailJournalRequest $request, TDetailJournal $detail)
     {
         $this->authorize_role('modif');
 
-        DB::transaction(function () use ($request, $detail) {
+        $ancienJournalId = $detail->jrl_journal_id;
+
+        $nouveauJournalId = DB::transaction(function () use ($request, $detail) {
             $service = app(JournalSoldeService::class);
 
             // Annule l'effet de l'ancienne écriture avant de la modifier
@@ -192,7 +218,11 @@ class JournalController extends Controller
                 $detail->j_detail_montant
             );
 
-            $detail->update($request->validated());
+            $data  = $request->validated();
+            $cible = TJournal::pourDate($data['j_detail_date'] ?? $detail->j_detail_date, auth()->id());
+            $data['jrl_journal_id'] = $cible->journal_id;
+
+            $detail->update($data);
 
             // Si la rubrique n'est plus concernée par le billetage, on supprime l'ancien billetage
             if (!in_array((string) $detail->rub_rubrique_id, config('billetage.rubriques'), true)) {
@@ -206,7 +236,15 @@ class JournalController extends Controller
                 $detail->rub_rubrique_id,
                 $detail->j_detail_montant
             );
+
+            return $cible->journal_id;
         });
+
+        if ((int) $nouveauJournalId !== (int) $ancienJournalId) {
+            return redirect()
+                ->route('finances.journals.show', $nouveauJournalId)
+                ->with('success', 'Écriture modifiée et déplacée vers le journal du nouveau mois.');
+        }
 
         return back()->with('success', 'Écriture modifiée.');
     }

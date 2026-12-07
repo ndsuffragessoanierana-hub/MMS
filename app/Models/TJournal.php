@@ -7,11 +7,13 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\{HasMany, BelongsTo, BelongsToMany};
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 // =============================================================================
 // FICHIER : app/Models/TJournal.php
@@ -36,6 +38,70 @@ class TJournal extends Model
     public function scopeDernier(Builder $q): Builder            { return $q->orderByDesc('journal_id')->limit(1); }
 
     public $timestamps = false;
+
+    // -------------------------------------------------------------------------
+    // Journal du mois d'une date : retrouvé, ou créé automatiquement
+    // -------------------------------------------------------------------------
+    public static function pourDate($date, ?int $userId = null): self
+    {
+        $date  = Carbon::parse($date);
+        $mois  = (int) $date->month;
+        $annee = (int) $date->year;
+
+        $existant = static::where('journal_annee', $annee)
+            ->where('journal_mois', $mois)
+            ->first();
+
+        if ($existant) {
+            return $existant;
+        }
+
+        return DB::transaction(function () use ($mois, $annee, $userId) {
+            // Verrou : deux saisies simultanées ne créent pas le mois deux fois
+            DB::select('SELECT pg_advisory_xact_lock(?)', [$annee * 100 + $mois]);
+
+            $existant = static::where('journal_annee', $annee)
+                ->where('journal_mois', $mois)
+                ->first();
+
+            if ($existant) {
+                return $existant;
+            }
+
+            $soldes = static::soldesOuverture($annee, $mois);
+
+            return static::create([
+                'journal_mois'         => $mois,
+                'journal_annee'        => $annee,
+                'journal_solde_bni'    => $soldes['bni'],
+                'journal_solde_bfv'    => $soldes['bfv'],
+                'journal_solde_caisse' => $soldes['caisse'],
+                'user_id'              => $userId ?? auth()->id(),
+            ]);
+        });
+    }
+
+    // Soldes d'ouverture = soldes actuels du dernier journal précédent
+    // (journal_solde_* est tenu à jour par JournalSoldeService à chaque écriture).
+    protected static function soldesOuverture(int $annee, int $mois): array
+    {
+        $precedent = static::where(function ($q) use ($annee, $mois) {
+                $q->where('journal_annee', '<', $annee)
+                  ->orWhere(function ($q2) use ($annee, $mois) {
+                      $q2->where('journal_annee', $annee)
+                         ->where('journal_mois', '<', $mois);
+                  });
+            })
+            ->orderByDesc('journal_annee')
+            ->orderByDesc('journal_mois')
+            ->first();
+
+        return [
+            'bni'    => (float) ($precedent->journal_solde_bni    ?? 0),
+            'bfv'    => (float) ($precedent->journal_solde_bfv    ?? 0),
+            'caisse' => (float) ($precedent->journal_solde_caisse ?? 0),
+        ];
+    }
 
     public function getSoldeTotalAttribute(): float
     {
